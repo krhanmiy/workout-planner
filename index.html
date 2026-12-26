@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="筋トレプラン">
+<link rel="manifest" href="manifest.json">
+<title>筋トレプラン</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--soft:#eff6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif;padding-bottom:88px}
+header{background:#111827;color:white;padding:18px 18px 16px;padding-top:calc(18px + env(safe-area-inset-top));position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0 0 4px}header p{font-size:12px;color:#cbd5e1;margin:0}
+main{max-width:680px;margin:auto;padding:14px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding:8px 5px calc(8px + env(safe-area-inset-bottom));z-index:8}
+nav button{flex:1;border:0;background:none;color:var(--muted);font-size:11px;padding:7px 2px}
+nav button.active{color:var(--accent);font-weight:700}
+nav span{display:block;font-size:19px;margin-bottom:2px}
+.panel{display:none}.panel.active{display:block}
+.card{background:var(--card);border-radius:16px;padding:15px;margin:0 0 12px;box-shadow:0 1px 3px #0000000b}
+.row{display:flex;gap:9px;align-items:center}.between{justify-content:space-between}
+h2{font-size:18px;margin:5px 0 13px}h3{font-size:15px;margin:0 0 10px}
+small,.muted{color:var(--muted)}
+label{display:block;font-size:12px;color:var(--muted);margin:9px 0 5px}
+input,select{width:100%;border:1px solid #d1d5db;border-radius:10px;padding:11px;font-size:16px;background:white;color:var(--ink);min-width:0}
+button{cursor:pointer}
+.primary,.secondary,.danger,.tiny{border:0;border-radius:10px;padding:11px 14px;font-size:14px;font-weight:650}
+.primary{background:var(--accent);color:white}.secondary{background:#eef2ff;color:#1d4ed8}.danger{background:#fee2e2;color:#991b1b}.tiny{padding:7px 10px;background:#f3f4f6;color:#374151;font-size:12px}
+.day{border:1px solid var(--line);border-radius:13px;padding:12px;margin:9px 0;background:#fff}
+.dayhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700}
+.exercise{background:#f9fafb;border-radius:10px;padding:10px;margin:7px 0}
+.exercise strong{font-size:14px}.exercise .meta{font-size:12px;color:var(--muted);margin-top:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.result{background:var(--soft);border-radius:10px;padding:10px;margin-top:8px;color:#1e40af;font-weight:700}
+.empty{padding:18px;text-align:center;color:var(--muted);font-size:13px}
+hr{border:0;border-top:1px solid var(--line);margin:13px 0}
+.weeknav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.weeknav strong{font-size:14px}
+.form-actions{display:flex;gap:8px;margin-top:12px}.form-actions>*{flex:1}
+.toast{position:fixed;bottom:82px;left:50%;transform:translateX(-50%);background:#111827;color:white;padding:10px 15px;border-radius:20px;font-size:12px;display:none;z-index:20}
+@media(min-width:600px){main{padding:22px}.daylist{display:grid;grid-template-columns:1fr 1fr;gap:10px}.day{margin:0}}
+</style>
+</head>
+<body>
+<header><h1>筋トレプラン</h1><p>週間メニューと目標重量をまとめて管理</p></header>
+<main>
+<section id="weekly" class="panel active">
+ <div class="weeknav"><button class="tiny" id="prevWeek">‹ 前週</button><strong id="weekLabel"></strong><button class="tiny" id="nextWeek">次週 ›</button></div>
+ <div class="row between" style="margin-bottom:12px"><small>月曜日〜日曜日のトレーニング計画</small><button class="secondary" id="copyWeek">前週をコピー</button></div>
+ <div id="days" class="daylist"></div>
+</section>
+<section id="edit" class="panel">
+ <h2 id="editTitle">種目を追加</h2>
+ <div class="card">
+  <label>曜日</label><select id="daySelect"></select>
+  <label>種目</label><select id="exerciseSelect"><option value="">種目を選択</option></select>
+  <div class="row" style="margin-top:8px"><input id="newExercise" placeholder="新しい種目名を入力"><button class="secondary" id="addExercise">種目登録</button></div>
+  <div class="grid">
+   <div><label>セット数</label><input id="sets" type="number" min="1" max="20" value="3"></div>
+   <div><label>1セットの回数</label><input id="reps" type="number" min="1" max="100" value="10"></div>
+   <div><label>最大重量 (kg)</label><input id="maxWeight" type="number" min="0" step="0.5" placeholder="例：100"></div>
+   <div><label>最大重量の割合 (%)</label><input id="percent" type="number" min="1" max="150" step="1" placeholder="例：80"></div>
+  </div>
+  <div class="result" id="weightResult">割合を入力すると実施重量が表示されます</div>
+  <div class="form-actions"><button class="primary" id="saveExercise">メニューに追加</button><button class="secondary" id="clearForm">クリア</button></div>
+ </div>
+ <div class="card"><small>重量の計算：最大重量 × 割合。指定した刻みに近い重量へ四捨五入します。</small></div>
+</section>
+<section id="library" class="panel">
+ <h2>種目・最大重量の管理</h2>
+ <div class="card">
+  <label>種目名</label><input id="libName" placeholder="例：ベンチプレス">
+  <label>現在の最大重量 (kg)</label><input id="libMax" type="number" min="0" step="0.5" placeholder="例：100">
+  <button class="primary" id="saveLibrary" style="width:100%;margin-top:12px">種目を保存</button>
+ </div>
+ <div id="libraryList"></div>
+</section>
+<section id="settings" class="panel">
+ <h2>設定・データ</h2>
+ <div class="card">
+  <h3>重量の丸め単位</h3><label>実施重量を何kg刻みにする？</label>
+  <select id="rounding"><option value="0.5">0.5 kg</option><option value="1">1 kg</option><option value="2.5" selected>2.5 kg</option><option value="5">5 kg</option></select>
+  <hr><h3>データのバックアップ</h3>
+  <p class="muted" style="font-size:12px">登録した種目やメニューはこの端末のブラウザ内に保存されます。機種変更やブラウザデータ削除に備えてバックアップしてください。</p>
+  <div class="form-actions"><button class="secondary" id="exportData">バックアップを書き出す</button><button class="secondary" id="importButton">読み込む</button></div>
+  <input id="importFile" type="file" accept="application/json" hidden>
+ </div>
+</section>
+</main>
+<nav>
+ <button data-tab="weekly" class="active"><span>▦</span>週間メニュー</button>
+ <button data-tab="edit"><span>＋</span>メニュー追加</button>
+ <button data-tab="library"><span>▤</span>種目管理</button>
+ <button data-tab="settings"><span>⚙</span>設定</button>
+</nav>
+<div class="toast" id="toast"></div>
+<script>
+const daysJa=['月曜日','火曜日','水曜日','木曜日','金曜日','土曜日','日曜日'];
+const key='workoutPlannerV1';
+let data=JSON.parse(localStorage.getItem(key)||'null')||{exercises:[],weeks:{},rounding:2.5};
+let weekOffset=0;
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(key,JSON.stringify(data))}
+function toast(s){$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',1800)}
+function monday(d){let x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
+function weekKey(){let d=monday(new Date());d.setDate(d.getDate()+weekOffset*7);return d.toISOString().slice(0,10)}
+function weekData(k=weekKey()){return data.weeks[k]||(data.weeks[k]=Array.from({length:7},()=>[]))}
+function labelWeek(){let d=new Date(weekKey()+'T00:00:00');let e=new Date(d);e.setDate(e.getDate()+6);$('weekLabel').textContent=`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} 〜 ${e.getMonth()+1}/${e.getDate()}`}
+function calc(){let m=Number($('maxWeight').value),p=Number($('percent').value),r=Number(data.rounding);if(m>0&&p>0){let raw=m*p/100;let w=Math.round(raw/r)*r;$('weightResult').textContent=`実施重量：${w.toLocaleString('ja-JP',{maximumFractionDigits:2})} kg（計算値 ${raw.toFixed(2)} kg）`}else $('weightResult').textContent='割合を入力すると実施重量が表示されます'}
+function render(){labelWeek();let w=weekData();$('days').innerHTML=daysJa.map((d,i)=>`<div class="day"><div class="dayhead"><span>${d}</span><button class="tiny" onclick="addForDay(${i})">＋追加</button></div>${w[i].length?w[i].map((x,j)=>`<div class="exercise"><div class="row between"><strong>${esc(x.name)}</strong><button class="tiny" onclick="removeItem(${i},${j})">削除</button></div><div class="meta">${x.sets}セット × ${x.reps}回　${x.weight!=null?`/ ${x.weight} kg`:'/ 重量未設定'}</div></div>`).join(''):'<div class="empty">メニューなし・休養日</div>'}</div>`).join('')}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function fillExerciseSelect(){let sel=$('exerciseSelect');sel.innerHTML='<option value="">種目を選択</option>'+data.exercises.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}
+function addForDay(i){$('daySelect').value=i;switchTab('edit')}
+function removeItem(i,j){weekData()[i].splice(j,1);save();render();toast('メニューを削除しました')}
+function switchTab(t){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===t));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===t));if(t==='library')renderLibrary();if(t==='edit')fillExerciseSelect();window.scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+$('prevWeek').onclick=()=>{weekOffset--;render()};$('nextWeek').onclick=()=>{weekOffset++;render()};
+$('copyWeek').onclick=()=>{let from=new Date(weekKey());from.setDate(from.getDate()-7);let src=data.weeks[from.toISOString().slice(0,10)];if(!src){toast('前週のメニューがありません');return}data.weeks[weekKey()]=JSON.parse(JSON.stringify(src));save();render();toast('前週のメニューをコピーしました')};
+$('daySelect').innerHTML=daysJa.map((x,i)=>`<option value="${i}">${x}</option>`).join('');
+$('exerciseSelect').onchange=()=>{let x=data.exercises[Number($('exerciseSelect').value)];if(x){$('maxWeight').value=x.max||'';calc()}};
+$('addExercise').onclick=()=>{let n=$('newExercise').value.trim();if(!n)return toast('種目名を入力してください');let found=data.exercises.find(x=>x.name===n);if(!found){data.exercises.push({name:n,max:0});save()}fillExerciseSelect();$('exerciseSelect').value=String(data.exercises.findIndex(x=>x.name===n));$('newExercise').value='';$('maxWeight').value=found?.max||'';toast('種目を登録しました');calc()};
+['maxWeight','percent'].forEach(id=>$(id).oninput=calc);
+$('saveExercise').onclick=()=>{let idx=Number($('exerciseSelect').value);if($('exerciseSelect').value===''||!data.exercises[idx])return toast('種目を選択してください');let sets=Number($('sets').value),reps=Number($('reps').value),max=Number($('maxWeight').value),pct=Number($('percent').value);if(sets<1||reps<1)return toast('セット数と回数を入力してください');if(max>0)data.exercises[idx].max=max;let weight=max>0&&pct>0?Math.round((max*pct/100)/Number(data.rounding))*Number(data.rounding):null;weekData()[Number($('daySelect').value)].push({name:data.exercises[idx].name,sets,reps,max:max||null,percent:pct||null,weight});save();render();toast('週間メニューに追加しました');switchTab('weekly')};
+$('clearForm').onclick=()=>{['exerciseSelect','maxWeight','percent'].forEach(x=>$(x).value='');$('sets').value=3;$('reps').value=10;calc()};
+function renderLibrary(){$('libraryList').innerHTML=data.exercises.length?data.exercises.map((x,i)=>`<div class="card"><div class="row between"><div><strong>${esc(x.name)}</strong><div class="muted" style="font-size:12px;margin-top:4px">最大重量：${x.max||'未登録'} ${x.max?'kg':''}</div></div><button class="danger" onclick="deleteLibrary(${i})">削除</button></div><div class="row" style="margin-top:10px"><input id="editmax${i}" type="number" min="0" step="0.5" value="${x.max||''}" placeholder="最大重量 kg"><button class="secondary" onclick="updateMax(${i})">更新</button></div></div>`).join(''):'<div class="card empty">まだ種目が登録されていません</div>'}
+window.deleteLibrary=i=>{if(confirm('この種目を削除しますか？週間メニューに登録済みの内容は残ります。')){data.exercises.splice(i,1);save();renderLibrary();fillExerciseSelect()}};
+window.updateMax=i=>{let v=Number($('editmax'+i).value);data.exercises[i].max=v||0;save();renderLibrary();toast('最大重量を更新しました')};
+$('saveLibrary').onclick=()=>{let n=$('libName').value.trim(),m=Number($('libMax').value);if(!n)return toast('種目名を入力してください');let x=data.exercises.find(e=>e.name===n);if(x)x.max=m||x.max;else data.exercises.push({name:n,max:m||0});save();$('libName').value='';$('libMax').value='';renderLibrary();fillExerciseSelect();toast('保存しました')};
+$('rounding').value=String(data.rounding);$('rounding').onchange=()=>{data.rounding=Number($('rounding').value);save();calc();toast('丸め単位を変更しました')};
+$('exportData').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='workout-backup.json';a.click();URL.revokeObjectURL(a.href)};
+$('importButton').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{try{let v=JSON.parse(await e.target.files[0].text());if(!v.exercises||!v.weeks)throw 0;data=v;save();render();renderLibrary();fillExerciseSelect();toast('バックアップを読み込みました')}catch{toast('読み込めないファイルです')}};
+fillExerciseSelect();render();calc();
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
