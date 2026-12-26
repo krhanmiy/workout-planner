@@ -31,8 +31,8 @@ button{cursor:pointer}
 .primary{background:var(--accent);color:white}.secondary{background:#eef2ff;color:#1d4ed8}.danger{background:#fee2e2;color:#991b1b}.tiny{padding:7px 10px;background:#f3f4f6;color:#374151;font-size:12px}
 .day{border:1px solid var(--line);border-radius:13px;padding:12px;margin:9px 0;background:#fff}
 .dayhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700}
-.exercise{background:#f9fafb;border-radius:10px;padding:10px;margin:7px 0}
-.exercise strong{font-size:14px}.exercise .meta{font-size:12px;color:var(--muted);margin-top:4px}
+.exercise{background:#f9fafb;border-radius:10px;padding:10px;margin:7px 0;border:1px solid transparent}.exercise.dragging{opacity:.45;border:1px dashed var(--accent)}.exercise.drop-target{border:2px dashed var(--accent);background:#eff6ff}.drag-handle{border:0;background:#e5e7eb;color:#374151;border-radius:8px;width:34px;height:36px;font-size:20px;flex:0 0 34px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}.exercise-head{display:flex;gap:8px;align-items:center;justify-content:space-between}.exercise-title{min-width:0;flex:1}
+.exercise strong{font-size:14px}.exercise .meta{font-size:12px;color:var(--muted);margin-top:4px}.setrow{display:grid;grid-template-columns:1fr 1fr auto;gap:7px;align-items:end;margin:8px 0}.setrow label{margin:0 0 4px}.setrow input{padding:9px}.setlist{margin-top:8px}.settitle{font-size:13px;font-weight:700;margin:14px 0 6px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .result{background:var(--soft);border-radius:10px;padding:10px;margin-top:8px;color:#1e40af;font-weight:700}
 .empty{padding:18px;text-align:center;color:var(--muted);font-size:13px}
@@ -40,18 +40,14 @@ hr{border:0;border-top:1px solid var(--line);margin:13px 0}
 .weeknav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .weeknav strong{font-size:14px}
 .form-actions{display:flex;gap:8px;margin-top:12px}.form-actions>*{flex:1}
-.dragging{opacity:.45}.drag-handle{font-size:18px;color:#9ca3af;touch-action:none;cursor:grab;padding:4px}.actual{background:#effdf4;border-radius:10px;padding:10px;margin-top:8px}.actual input{padding:8px;font-size:14px}.today-title{font-size:20px;font-weight:750;margin:8px 0 14px}.toast{position:fixed;bottom:82px;left:50%;transform:translateX(-50%);background:#111827;color:white;padding:10px 15px;border-radius:20px;font-size:12px;display:none;z-index:20}
+.toast{position:fixed;bottom:82px;left:50%;transform:translateX(-50%);background:#111827;color:white;padding:10px 15px;border-radius:20px;font-size:12px;display:none;z-index:20}
 @media(min-width:600px){main{padding:22px}.daylist{display:grid;grid-template-columns:1fr 1fr;gap:10px}.day{margin:0}}
 </style>
 </head>
 <body>
 <header><h1>筋トレプラン</h1><p>週間メニューと目標重量をまとめて管理</p></header>
 <main>
-<section id="today" class="panel active">
- <div class="today-title" id="todayTitle"></div>
- <div id="todayContent"></div>
-</section>
-<section id="weekly" class="panel">
+<section id="weekly" class="panel active">
  <div class="weeknav"><button class="tiny" id="prevWeek">‹ 前週</button><strong id="weekLabel"></strong><button class="tiny" id="nextWeek">次週 ›</button></div>
  <div class="row between" style="margin-bottom:12px"><small>月曜日〜日曜日のトレーニング計画</small><button class="secondary" id="copyWeek">前週をコピー</button></div>
  <div id="days" class="daylist"></div>
@@ -95,8 +91,7 @@ hr{border:0;border-top:1px solid var(--line);margin:13px 0}
 </section>
 </main>
 <nav>
- <button data-tab="today" class="active"><span>✓</span>今日</button>
- <button data-tab="weekly"><span>▦</span>週間メニュー</button>
+ <button data-tab="weekly" class="active"><span>▦</span>週間メニュー</button>
  <button data-tab="edit"><span>＋</span>メニュー追加</button>
  <button data-tab="library"><span>▤</span>種目管理</button>
  <button data-tab="settings"><span>⚙</span>設定</button>
@@ -106,45 +101,79 @@ hr{border:0;border-top:1px solid var(--line);margin:13px 0}
 const daysJa=['月曜日','火曜日','水曜日','木曜日','金曜日','土曜日','日曜日'];
 const key='workoutPlannerV1';
 let data=JSON.parse(localStorage.getItem(key)||'null')||{exercises:[],weeks:{},rounding:2.5};
-let weekOffset=0, editingItem=null, dragGroup=null;
+let weekOffset=0;
+let editingItem=null;
+let formSets=[];
 const $=id=>document.getElementById(id);
 function save(){localStorage.setItem(key,JSON.stringify(data))}
 function toast(s){$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',1800)}
 function monday(d){let x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
 function weekKey(){let d=monday(new Date());d.setDate(d.getDate()+weekOffset*7);return d.toISOString().slice(0,10)}
 function weekData(k=weekKey()){return data.weeks[k]||(data.weeks[k]=Array.from({length:7},()=>[]))}
-function todayIndex(){return (new Date().getDay()+6)%7}
 function labelWeek(){let d=new Date(weekKey()+'T00:00:00');let e=new Date(d);e.setDate(e.getDate()+6);$('weekLabel').textContent=`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} 〜 ${e.getMonth()+1}/${e.getDate()}`}
-function calc(){let m=Number($('maxWeight').value),p=Number($('percent').value),r=Number(data.rounding);if(m>0&&p>0){let raw=m*p/100,w=Math.round(raw/r)*r;$('weightResult').textContent=`実施重量：${w.toLocaleString('ja-JP',{maximumFractionDigits:2})} kg（計算値 ${raw.toFixed(2)} kg）`}else $('weightResult').textContent='割合を入力すると実施重量が表示されます'}
-function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function grouped(items){let names=[];for(let x of items){let g=names.find(a=>a.name===x.name);if(!g){g={name:x.name,items:[]};names.push(g)}g.items.push(x)}return names}
-function groupHtml(groups,dayIndex,editable=true){return groups.map((g,gi)=>`<div class="exercise-group" draggable="true" data-group="${gi}" data-day="${dayIndex}"><div class="row between"><div class="row"><span class="drag-handle">⠿</span><strong>${esc(g.name)}</strong></div><small>${g.items.length}件</small></div>${g.items.map(x=>{let j=weekData()[dayIndex].indexOf(x);return `<div class="exercise"><div class="meta">${x.sets}セット × ${x.reps}回　${x.weight!=null?`/ 目標 ${x.weight} kg`:'/ 重量未設定'}</div>${editable?`<div class="row" style="margin-top:7px"><button class="tiny" onclick="editItem(${dayIndex},${j})">編集</button><button class="tiny" onclick="removeItem(${dayIndex},${j})">削除</button></div>`:''}</div>`}).join('')}</div>`).join('')}
-function attachDrag(dayIndex){let els=document.querySelectorAll(`[data-day="${dayIndex}"][data-group]`);els.forEach(el=>{el.addEventListener('dragstart',e=>{dragGroup=Number(el.dataset.group);el.classList.add('dragging');e.dataTransfer.effectAllowed='move'});el.addEventListener('dragend',()=>{el.classList.remove('dragging');dragGroup=null});el.addEventListener('dragover',e=>e.preventDefault());el.addEventListener('drop',e=>{e.preventDefault();let to=Number(el.dataset.group);if(dragGroup===null||to===dragGroup)return;let groups=grouped(weekData()[dayIndex]);let moved=groups.splice(dragGroup,1)[0];groups.splice(to,0,moved);weekData()[dayIndex]=groups.flatMap(g=>g.items);save();render();toast('順番を変更しました')})})}
-function render(){labelWeek();let w=weekData();$('days').innerHTML=daysJa.map((d,i)=>`<div class="day"><div class="dayhead"><span>${d}</span><button class="tiny" onclick="addForDay(${i})">＋追加</button></div>${w[i].length?groupHtml(grouped(w[i]),i):'<div class="empty">メニューなし・休養日</div>'}</div>`).join('');for(let i=0;i<7;i++)attachDrag(i);renderToday()}
-function renderToday(){let i=todayIndex(),items=weekData()[i];$('todayTitle').textContent=`${daysJa[i]}のトレーニング`;if(!items.length){$('todayContent').innerHTML='<div class="card empty">今日のメニューはありません。週間メニューから追加できます。</div>';return}$('todayContent').innerHTML=grouped(items).map(g=>`<div class="card"><h3>${esc(g.name)}</h3>${g.items.map(x=>{let j=items.indexOf(x);return `<div class="exercise"><div class="meta">予定：${x.sets}セット × ${x.reps}回 ${x.weight!=null?` / ${x.weight} kg`:''}</div><div class="actual"><strong style="font-size:13px">実績</strong><div class="grid"><div><label>実施重量 kg</label><input id="aw${j}" type="number" min="0" step="0.5" placeholder="${x.actualWeight??x.weight??''}" value="${x.actualWeight??''}"></div><div><label>セット数</label><input id="as${j}" type="number" min="0" value="${x.actualSets??''}" placeholder="${x.sets}"></div><div><label>回数</label><input id="ar${j}" type="number" min="0" value="${x.actualReps??''}" placeholder="${x.reps}"></div></div><button class="secondary" style="width:100%;margin-top:9px" onclick="saveActual(${j})">実績を保存</button></div></div>`}).join('')}</div>`).join('')}
-window.saveActual=j=>{let x=weekData()[todayIndex()][j];x.actualWeight=$('aw'+j).value===''?null:Number($('aw'+j).value);x.actualSets=$('as'+j).value===''?null:Number($('as'+j).value);x.actualReps=$('ar'+j).value===''?null:Number($('ar'+j).value);save();toast('実績を保存しました')};
+function calc(){let m=Number($('maxWeight').value),p=Number($('percent').value),r=Number(data.rounding);if(m>0&&p>0){let raw=m*p/100;let w=Math.round(raw/r)*r;$('weightResult').textContent=`実施重量：${w.toLocaleString('ja-JP',{maximumFractionDigits:2})} kg（計算値 ${raw.toFixed(2)} kg）`}else $('weightResult').textContent='割合を入力すると実施重量が表示されます'}
+ function render(){labelWeek();let w=weekData();$('days').innerHTML=daysJa.map((d,i)=>`<div class="day" data-day="${i}"><div class="dayhead"><span>${d}</span><button class="tiny" onclick="addForDay(${i})">＋追加</button></div>${w[i].length?w[i].map((x,j)=>{let ss=x.setDetails||Array.from({length:Number(x.sets)||1},()=>({weight:x.weight,reps:x.reps}));return `<div class="exercise" data-day="${i}" data-index="${j}"><div class="exercise-head"><button class="drag-handle" type="button" aria-label="${esc(x.name)}を並べ替え" title="長押しして並べ替え">≡</button><strong class="exercise-title">${esc(x.name)}</strong><div class="row"><button class="tiny" onclick="editItem(${i},${j})">編集</button><button class="tiny" onclick="removeItem(${i},${j})">削除</button></div></div><div class="meta">${ss.map((z,k)=>`${k+1}セット目：${z.weight!=null&&z.weight!==''?z.weight+'kg':'重量未設定'} × ${z.reps}回`).join('<br>')}</div></div>`}).join(''):'<div class="empty">メニューなし・休養日</div>'}</div>`).join('')}
+
+// iPhone対応：ハンドルを指でつかんで、同じ曜日内または別の曜日へ移動
+let dragState=null;
+$('days').addEventListener('pointerdown',e=>{
+ const handle=e.target.closest('.drag-handle'); if(!handle)return;
+ const card=handle.closest('.exercise'); if(!card)return;
+ e.preventDefault();
+ dragState={fromDay:Number(card.dataset.day),fromIndex:Number(card.dataset.index),targetDay:Number(card.dataset.day),targetIndex:Number(card.dataset.index),pointerId:e.pointerId};
+ card.classList.add('dragging');
+});
+document.addEventListener('pointermove',e=>{
+ if(!dragState)return;
+ const hit=document.elementFromPoint(e.clientX,e.clientY);
+ const target=hit&&hit.closest('.exercise');
+ document.querySelectorAll('.exercise.drop-target').forEach(el=>el.classList.remove('drop-target'));
+ if(target){target.classList.add('drop-target');dragState.targetDay=Number(target.dataset.day);dragState.targetIndex=Number(target.dataset.index)}
+ else {const day=hit&&hit.closest('.day');if(day){dragState.targetDay=Number(day.dataset.day);dragState.targetIndex=weekData()[dragState.targetDay].length}}
+});
+function finishDrag(){
+ if(!dragState)return;
+ const d=dragState;dragState=null;
+ document.querySelectorAll('.exercise.dragging,.exercise.drop-target').forEach(el=>el.classList.remove('dragging','drop-target'));
+ if(d.fromDay===d.targetDay&&d.fromIndex===d.targetIndex)return;
+ const source=weekData()[d.fromDay];if(!source||!source[d.fromIndex])return;
+ const [item]=source.splice(d.fromIndex,1);
+ const dest=weekData()[d.targetDay];
+ let at=d.targetIndex;
+ if(d.fromDay===d.targetDay&&d.fromIndex<at)at--;
+ at=Math.max(0,Math.min(at,dest.length));dest.splice(at,0,item);
+ save();render();toast('メニューの順番を変更しました');
+}
+document.addEventListener('pointerup',finishDrag);
+document.addEventListener('pointercancel',finishDrag);
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function fillExerciseSelect(){let sel=$('exerciseSelect');sel.innerHTML='<option value="">種目を選択</option>'+data.exercises.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}
-function addForDay(i){$('daySelect').value=i;switchTab('edit')}
-window.removeItem=(i,j)=>{if(confirm('このメニューを削除しますか？')){weekData()[i].splice(j,1);save();render();toast('メニューを削除しました')}};
-window.editItem=(i,j)=>{let x=weekData()[i][j];editingItem={day:i,index:j};$('editTitle').textContent='メニューを編集';$('daySelect').value=i;let idx=data.exercises.findIndex(e=>e.name===x.name);$('exerciseSelect').value=String(idx);$('sets').value=x.sets;$('reps').value=x.reps;$('maxWeight').value=x.max??'';$('percent').value=x.percent??'';$('saveExercise').textContent='変更を保存';calc();switchTab('edit')};
-function switchTab(t){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===t));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===t));if(t==='library')renderLibrary();if(t==='edit')fillExerciseSelect();if(t==='today')renderToday();window.scrollTo(0,0)}
+function addForDay(i){resetForm();$('daySelect').value=i;switchTab('edit')}
+function editItem(i,j){let x=weekData()[i][j];editingItem={day:i,index:j};$('editTitle').textContent='メニューを編集';$('daySelect').value=i;fillExerciseSelect();let ex=data.exercises.findIndex(e=>e.name===x.name);$('exerciseSelect').value=String(ex);$('exerciseSelect').disabled=true;$('maxWeight').value=x.max||'';$('percent').value=x.percent||'';formSets=JSON.parse(JSON.stringify(x.setDetails||Array.from({length:Number(x.sets)||1},()=>({weight:x.weight??'',reps:x.reps||10}))));renderSetRows();$('saveExercise').textContent='変更を保存';calc();switchTab('edit')}
+function resetForm(){editingItem=null;$('editTitle').textContent='種目を追加';$('exerciseSelect').disabled=false;$('saveExercise').textContent='メニューに追加';$('exerciseSelect').value='';$('maxWeight').value='';$('percent').value='';formSets=[{weight:'',reps:10},{weight:'',reps:10},{weight:'',reps:10}];renderSetRows();calc()}
+function renderSetRows(){ $('setList').innerHTML=formSets.map((z,i)=>`<div class="setrow"><div><label>${i+1}セット目 重量(kg)</label><input type="number" min="0" step="0.5" value="${z.weight??''}" placeholder="例：60" oninput="setField(${i},'weight',this.value)"></div><div><label>回数</label><input type="number" min="1" max="100" value="${z.reps??10}" oninput="setField(${i},'reps',this.value)"></div>${formSets.length>1?`<button class="tiny" onclick="removeSet(${i})">削除</button>`:'<span></span>'}</div>`).join('')}
+window.setField=(i,k,v)=>{formSets[i][k]=v};window.removeSet=i=>{formSets.splice(i,1);renderSetRows()};
+function removeItem(i,j){weekData()[i].splice(j,1);save();render();toast('メニューを削除しました')}
+function switchTab(t){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===t));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===t));if(t==='library')renderLibrary();if(t==='edit'){let selected=$('exerciseSelect').value;fillExerciseSelect();$('exerciseSelect').value=selected}window.scrollTo(0,0)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 $('prevWeek').onclick=()=>{weekOffset--;render()};$('nextWeek').onclick=()=>{weekOffset++;render()};
 $('copyWeek').onclick=()=>{let from=new Date(weekKey());from.setDate(from.getDate()-7);let src=data.weeks[from.toISOString().slice(0,10)];if(!src){toast('前週のメニューがありません');return}data.weeks[weekKey()]=JSON.parse(JSON.stringify(src));save();render();toast('前週のメニューをコピーしました')};
 $('daySelect').innerHTML=daysJa.map((x,i)=>`<option value="${i}">${x}</option>`).join('');
-$('exerciseSelect').onchange=()=>{let x=data.exercises[Number($('exerciseSelect').value)];if(x){$('maxWeight').value=x.max||'';calc()}};
+$('exerciseSelect').onchange=()=>{let x=data.exercises[Number($('exerciseSelect').value)];if(x){$('maxWeight').value=x.max||'';calc();if(!editingItem){formSets.forEach(z=>{if(z.weight==='')z.weight=''});}}};
 $('addExercise').onclick=()=>{let n=$('newExercise').value.trim();if(!n)return toast('種目名を入力してください');let found=data.exercises.find(x=>x.name===n);if(!found){data.exercises.push({name:n,max:0});save()}fillExerciseSelect();$('exerciseSelect').value=String(data.exercises.findIndex(x=>x.name===n));$('newExercise').value='';$('maxWeight').value=found?.max||'';toast('種目を登録しました');calc()};
 ['maxWeight','percent'].forEach(id=>$(id).oninput=calc);
-$('saveExercise').onclick=()=>{let idx=Number($('exerciseSelect').value);if($('exerciseSelect').value===''||!data.exercises[idx])return toast('種目を選択してください');let sets=Number($('sets').value),reps=Number($('reps').value),max=Number($('maxWeight').value),pct=Number($('percent').value);if(sets<1||reps<1)return toast('セット数と回数を入力してください');if(max>0)data.exercises[idx].max=max;let weight=max>0&&pct>0?Math.round((max*pct/100)/Number(data.rounding))*Number(data.rounding):null;let entry={name:data.exercises[idx].name,sets,reps,max:max||null,percent:pct||null,weight};let target=Number($('daySelect').value);if(editingItem){weekData()[editingItem.day][editingItem.index]=entry;editingItem=null;toast('メニューを変更しました')}else{let list=weekData()[target];let lastSame=list.map((x,i)=>x.name===entry.name?i:-1).filter(i=>i>=0).pop();if(lastSame!==undefined)list.splice(lastSame+1,0,entry);else list.push(entry);toast('週間メニューに追加しました')}save();$('editTitle').textContent='種目を追加';$('saveExercise').textContent='メニューに追加';render();switchTab('weekly')};
-$('clearForm').onclick=()=>{editingItem=null;$('editTitle').textContent='種目を追加';$('saveExercise').textContent='メニューに追加';['exerciseSelect','maxWeight','percent'].forEach(x=>$(x).value='');$('sets').value=3;$('reps').value=10;calc()};
+$('addSet').onclick=()=>{formSets.push({weight:'',reps:10});renderSetRows()};
+$('saveExercise').onclick=()=>{let idx=Number($('exerciseSelect').value);if($('exerciseSelect').value===''||!data.exercises[idx])return toast('種目を選択してください');if(!formSets.length)return toast('セットを1つ以上追加してください');if(formSets.some(z=>Number(z.reps)<1))return toast('回数を入力してください');let max=Number($('maxWeight').value),pct=Number($('percent').value);if(max>0)data.exercises[idx].max=max;let suggested=max>0&&pct>0?Math.round((max*pct/100)/Number(data.rounding))*Number(data.rounding):null;let details=formSets.map(z=>({weight:z.weight===''?(suggested??null):Number(z.weight),reps:Number(z.reps)}));let item={name:data.exercises[idx].name,sets:details.length,reps:details[0].reps,max:max||null,percent:pct||null,weight:details[0].weight,setDetails:details};if(editingItem){weekData()[editingItem.day][editingItem.index]=item;toast('メニューを更新しました')}else{weekData()[Number($('daySelect').value)].push(item);toast('週間メニューに追加しました')}save();render();resetForm();switchTab('weekly')};
+$('clearForm').onclick=()=>resetForm();
 function renderLibrary(){$('libraryList').innerHTML=data.exercises.length?data.exercises.map((x,i)=>`<div class="card"><div class="row between"><div><strong>${esc(x.name)}</strong><div class="muted" style="font-size:12px;margin-top:4px">最大重量：${x.max||'未登録'} ${x.max?'kg':''}</div></div><button class="danger" onclick="deleteLibrary(${i})">削除</button></div><div class="row" style="margin-top:10px"><input id="editmax${i}" type="number" min="0" step="0.5" value="${x.max||''}" placeholder="最大重量 kg"><button class="secondary" onclick="updateMax(${i})">更新</button></div></div>`).join(''):'<div class="card empty">まだ種目が登録されていません</div>'}
 window.deleteLibrary=i=>{if(confirm('この種目を削除しますか？週間メニューに登録済みの内容は残ります。')){data.exercises.splice(i,1);save();renderLibrary();fillExerciseSelect()}};
 window.updateMax=i=>{let v=Number($('editmax'+i).value);data.exercises[i].max=v||0;save();renderLibrary();toast('最大重量を更新しました')};
 $('saveLibrary').onclick=()=>{let n=$('libName').value.trim(),m=Number($('libMax').value);if(!n)return toast('種目名を入力してください');let x=data.exercises.find(e=>e.name===n);if(x)x.max=m||x.max;else data.exercises.push({name:n,max:m||0});save();$('libName').value='';$('libMax').value='';renderLibrary();fillExerciseSelect();toast('保存しました')};
 $('rounding').value=String(data.rounding);$('rounding').onchange=()=>{data.rounding=Number($('rounding').value);save();calc();toast('丸め単位を変更しました')};
 $('exportData').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='workout-backup.json';a.click();URL.revokeObjectURL(a.href)};
-$('importButton').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{try{let v=JSON.parse(await e.target.files[0].text());if(!v.exercises||!v.weeks)throw 0;data=v;save();render();renderLibrary();fillExerciseSelect();toast('バックアップを読み込みました')}catch{toast('読み込めないファイルです')}};
-fillExerciseSelect();render();calc();
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+$('importButton').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{try{let v=JSON.parse(await e.target.files[0].text());if(!v.exercises||!v.weeks)throw 0;data=v;save();render();renderLibrary();fillExerciseSelect();toast('バックアップを読み込みました')}catch{toast('読み込めないファイルです')}};
+fillExerciseSelect();resetForm();render();calc();
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
 </body></html>
