@@ -1,4 +1,4 @@
-const CACHE = "workout-planner-v3-20261227";
+const CACHE = "workout-planner-v7-20261227-library-history";
 const CORE = ["./", "./index.html", "./manifest.json"];
 
 self.addEventListener("install", event => {
